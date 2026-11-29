@@ -5,6 +5,8 @@ config.site.R
 /data/
 /output/
 /lab_server/
+# Third-party reference data (licensed papers, supplements, GEO downloads)
+/source/reference/
 *.RDat
 *.RData
 *.rds
@@ -35,3 +37,7 @@ Rplots.pdf
 # renv library (lockfile, if added, IS tracked)
 renv/library/
 renv/staging/
+
+# Collaborator extract output (participant-derived)
+/chris_cpg/
+/request/

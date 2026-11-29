@@ -193,6 +193,15 @@ a collaborator's request.
   `CELL_PROPORTIONS_FILE`.
   `Rscript scripts/extract/blood_index.R <lab-ID file> [out dir]` (default out dir: the
   lab-ID file's directory).
+- `scripts/extract/subset_extract.R` - for the arrays in a sample index such as
+  `blood_index.csv`, writes the stage-5 clocks, a clock-vs-age sanity table, and optionally
+  the stage-1 betas at a list of CpGs (with each CpG's coverage status).
+  `scripts/extract/morandini_cpg_lists.R` turns the supplement of Morandini et al. (2025) into
+  CpG lists. `Rscript scripts/extract/subset_extract.R --index <file> [--out <dir>] [--cpgs <file>]`
+  (default out dir: `chris_cpg`).
+
+[scripts/extract/README.md](scripts/extract/README.md) walks through a request from lab IDs
+to the files to send, and lists what EPIC v2 cannot measure from the Morandini et al. lists.
 
 ## Additional notes
 

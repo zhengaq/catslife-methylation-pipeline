@@ -9,14 +9,15 @@
 ###   --index         a sample index with columns random_id, lab ID, wave, Sample_Group,
 ###                   requested, wave_coverage, status (blood_index.R writes one); every row
 ###                   with a Sample_Group is extracted
-###   --out           directory for every output file (default: chris_cpg)
-###   --cpgs          CSV with a CpG column of probe ids; other columns are carried into
-###                   cpg_coverage.csv
+###   --out           directory for every output file (default: chris_cpg); the same files
+###                   are also zipped to <out>.zip beside it, the one file to hand over
+###   --cpgs          CSV with a CpG column of probe ids; its other columns are not copied,
+###                   so third-party annotation in the list stays out of the package
 ###
 ### Reads the stage-5 clock tables (mAge_clocks.csv, and mAge_clocks_adjusted.csv if present)
 ### from DERIVED_DIR; with --cpgs also the stage-1 betas F_DASENB, which needs about as much
 ### memory as stage 5. Writes samples.csv, clocks.csv, clocks_adjusted.csv, clock_sanity.csv,
-### and with --cpgs cpg_betas.csv and cpg_coverage.csv.
+### README.txt, and with --cpgs cpg_betas.csv and cpg_coverage.csv.
 source("config.R")
 suppressMessages({ library(optparse); library(data.table) })
 
@@ -32,8 +33,13 @@ for (f in c(opt$index, CLOCKS_FILE, opt$cpgs, if (need_betas) F_DASENB))
     if (!file.exists(f)) stop("subset_extract: missing ", f)
 if (normalizePath(opt$out, mustWork = FALSE) %in% normalizePath(c(DERIVED_DIR, INTERMEDIATE_DIR, RESULTS_DIR), mustWork = FALSE))
     stop("subset_extract: --out must not be a pipeline output directory")
+if (!nzchar(Sys.which("zip"))) stop("subset_extract: no zip program on the PATH, needed to write the package zip")
 dir.create(opt$out, showWarnings = FALSE, recursive = TRUE)
-out <- function(x, name) { fwrite(x, file.path(opt$out, name), na = ""); cat("wrote", name, "-", nrow(x), "rows\n") }
+written <- character(0)   # the zip holds this run's files only, not leftovers of an earlier run
+out <- function(x, name) {
+    fwrite(x, file.path(opt$out, name), na = ""); written <<- c(written, name)
+    cat("wrote", name, "-", nrow(x), "rows\n")
+}
 
 ## Samples ----
 KEYS <- c("random_id", "lab ID", "wave", "Sample_Group", "requested", "wave_coverage", "status")
@@ -106,7 +112,7 @@ if (!is.null(opt$cpgs)) {
     req <- fread(opt$cpgs, colClasses = list(character = "CpG"))
     if (!"CpG" %in% names(req)) stop("subset_extract: --cpgs needs a CpG column")
     req <- unique(req[!is.na(CpG) & CpG != ""], by = "CpG")
-    cov <- cpg_status(req$CpG)[req, on = "CpG"]
+    cov <- cpg_status(req$CpG)
     out(cov, "cpg_coverage.csv")
     print(cov[, .N, by = status])
     hit <- cov[status == "extracted", CpG]
@@ -132,4 +138,58 @@ sanity <- rbindlist(lapply(clock_cols, function(cl) {
 }))
 out(sanity, "clock_sanity.csv")
 print(sanity)
-cat("subset_extract: done; outputs in", opt$out, "\n")
+
+## README and zip ----
+readme <- c(
+    "CATSLife DNA methylation extract (Illumina EPIC array)",
+    paste0("Written ", Sys.Date(), " by scripts/extract/subset_extract.R of the CATSLife methylation pipeline."),
+    "",
+    sprintf("Samples: %d arrays from %d people. People are identified by random_id only.",
+            nrow(samples), uniqueN(samples$random_id)),
+    "An array is one sample on the methylation chip; its id (Sample_Group) is the join key across files.",
+    "",
+    "FILES",
+    "samples.csv - one row per array.",
+    "  random_id      de-identified person id",
+    "  lab ID         lab id of the sample",
+    "  wave           CATSLife1 or CATSLife2",
+    "  Sample_Group   array id (chip barcode and position)",
+    "  requested      TRUE if the lab id was on the request; FALSE if it is the same person's other wave",
+    "  wave_coverage  whether the person has samples in both waves",
+    "  status         ok, or a note: relabeled after a confirmed sample swap, identity flag,",
+    "                 duplicate aliquot, no cell-type proportions",
+    if (need_betas) "  in_beta_matrix FALSE if the array has no methylation values (removed by sample quality control)",
+    "",
+    "clocks.csv - one row per array: Age, Sex and the epigenetic clocks computed by the pipeline",
+    "  (R package dnaMethyAge) on normalized betas that are not adjusted for cell type or plate.",
+    "  *_Acceleration columns are the residual of each clock on age over the whole cohort,",
+    "  not recomputed within this subset. Arrays with clock_excluded = TRUE have empty clocks.",
+    if (!is.null(clocks_adj)) c("",
+    "clocks_adjusted.csv - the same clocks computed on betas adjusted for cell-type proportions",
+    "  and plate. Use one of the two clock files consistently; they are not interchangeable."),
+    "",
+    "clock_sanity.csv - one row per clock: what the column measures (not every clock is an age",
+    "  in years), its correlation with age in this subset, and for clocks in years the mean of",
+    "  clock minus age.",
+    if (!is.null(opt$cpgs)) c("",
+    sprintf("cpg_betas.csv - one row per CpG, one column per array: %d of the %d requested CpGs.",
+            length(hit), nrow(cov)),
+    "  Values are betas (0 = unmethylated, 1 = methylated) after noob background correction and",
+    "  dasen normalization. They are NOT adjusted for cell type, plate or batch.",
+    "",
+    paste0("cpg_coverage.csv - one row per requested CpG (list: ", basename(opt$cpgs), ") with its status:"),
+    paste0("  ", cov[, .N, by = status][, sprintf("%-45s %d", status, N)]),
+    "  A CpG that is not 'extracted' has no row in cpg_betas.csv.",
+    "  Annotation of the CpGs (genomic position, repeat family) is not included; join the list's",
+    "  published source on the CpG id."),
+    "",
+    "Empty cells are missing values.")
+writeLines(readme, file.path(opt$out, "README.txt")); written <- c(written, "README.txt")
+zipfile <- paste0(normalizePath(opt$out), ".zip")
+unlink(zipfile)
+status <- local({
+    owd <- setwd(dirname(normalizePath(opt$out))); on.exit(setwd(owd))
+    utils::zip(zipfile, file.path(basename(opt$out), written), flags = "-9Xq")
+})
+if (status != 0 || !file.exists(zipfile)) stop("subset_extract: writing ", zipfile, " failed (zip exit status ", status, ")")
+cat("subset_extract: done;", length(written), "files in", opt$out, "and in", zipfile, "\n")

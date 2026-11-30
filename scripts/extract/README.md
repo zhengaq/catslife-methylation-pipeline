@@ -34,20 +34,24 @@ outputs are.
    Rscript scripts/extract/subset_extract.R --index request/blood_index.csv \
        --cpgs morandini/cpg_lists/morandini_repeat_cpgs.csv
    ```
-   Every output file goes to `chris_cpg/` under the directory you run from; `--out <dir>` names
-   another directory. The sample index stays in `request/`: it carries `nidaid` and is not sent.
+   Every output file goes to `chris_cpg/` under the directory you run from, and the same files
+   are zipped to `chris_cpg.zip` beside it; `--out <dir>` names another directory. The sample
+   index stays in `request/`: it carries `nidaid` and is not sent.
    The clocks-only run takes seconds. `--cpgs` loads the stage-1 beta file
    (`dasen_betas.RDat`), which needs as much memory as stage 5; run it where stage 5 runs.
 
-3. **Check before sending** (see "Reading the output" below), then send the output directory.
-   It identifies people by `random_id` only; it has no `nidaid`, `aid` or family id.
+3. **Check before sending** (see "Reading the output" below), then move the zip to the
+   collaborator's directory. It identifies people by `random_id` only; it has no `nidaid`, `aid`
+   or family id, and its `README.txt` explains every file to the recipient.
 
 Any sample index with the columns `random_id`, `lab ID`, `wave`, `Sample_Group`, `requested`,
 `wave_coverage` and `status` works, so a request that does not start from Buffy Coat lab IDs
 only needs its own way to build that table.
 
 A CpG list is any CSV with a `CpG` column of probe ids (`cg########`). Its other columns are
-copied into `cpg_coverage.csv`, so annotation travels with the result.
+not copied into the output: a list built from a paper's supplement carries that paper's
+annotation, which its license may not allow passing on. The recipient joins the published
+source on the CpG id.
 
 ## Outputs
 
@@ -59,6 +63,7 @@ copied into `cpg_coverage.csv`, so annotation travels with the result.
 | `clock_sanity.csv` | clock | What each clock measures, its correlation with age, and for clocks in years the mean of clock minus age |
 | `cpg_betas.csv` | CpG | Stage-1 (dasen) betas, one column per array (`Sample_Group`) |
 | `cpg_coverage.csv` | CpG | Every listed CpG with its `status` |
+| `README.txt` | | What each file and column is, with this run's counts, for the recipient |
 
 The acceleration columns come from stage 5, which takes the residual of each clock on age
 over the whole cohort; they are not recomputed within the subset.

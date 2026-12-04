@@ -6,9 +6,10 @@
 ### Usage:
 ###   Rscript scripts/extract/subset_extract.R --index <file> [--out <dir>] [--cpgs <file>]
 ###
-###   --index         a sample index with columns random_id, lab ID, wave, Sample_Group,
-###                   requested, wave_coverage, status (blood_index.R writes one); every row
-###                   with a Sample_Group is extracted
+###   --index         a sample index with columns random_id, wave, Sample_Group, requested,
+###                   wave_coverage, status (blood_index.R writes one); every row with a
+###                   Sample_Group is extracted. Only these columns are copied, so the index's
+###                   lab ID and nidaid stay out of the package
 ###   --out           directory for every output file (default: chris_cpg); the same files
 ###                   are also zipped to <out>.zip beside it, the one file to hand over
 ###   --cpgs          CSV with a CpG column of probe ids; its other columns are not copied,
@@ -42,7 +43,7 @@ out <- function(x, name) {
 }
 
 ## Samples ----
-KEYS <- c("random_id", "lab ID", "wave", "Sample_Group", "requested", "wave_coverage", "status")
+KEYS <- c("random_id", "wave", "Sample_Group", "requested", "wave_coverage", "status")
 ix <- fread(opt$index, colClasses = "character", na.strings = "")
 if (!all(KEYS %in% names(ix))) stop("subset_extract: --index needs columns ", paste(KEYS, collapse = ", "))
 samples <- ix[!is.na(Sample_Group), ..KEYS]
@@ -63,7 +64,7 @@ subset_clocks <- function(path) {
     if (any(bad <- !(cl$random_id[m] == samples$random_id) %in% TRUE))   # a missing id is a disagreement
         stop("subset_extract: ", path, " gives a different random_id for ",
              paste(samples$Sample_Group[bad], collapse = ", "), "; rebuild it or the index from the same swaps file")
-    cbind(samples[, .(random_id, `lab ID`, wave, Sample_Group)],
+    cbind(samples[, .(random_id, wave, Sample_Group)],
           cl[m, c("Age", "Sex", "Identity_flag", "clock_excluded", setdiff(names(cl), CLOCK_META)), with = FALSE])
 }
 clocks <- subset_clocks(CLOCKS_FILE)
@@ -151,10 +152,9 @@ readme <- c(
     "FILES",
     "samples.csv - one row per array.",
     "  random_id      de-identified person id",
-    "  lab ID         lab id of the sample",
     "  wave           CATSLife1 or CATSLife2",
     "  Sample_Group   array id (chip barcode and position)",
-    "  requested      TRUE if the lab id was on the request; FALSE if it is the same person's other wave",
+    "  requested      TRUE if the sample was on the request; FALSE if it is the same person's other wave",
     "  wave_coverage  whether the person has samples in both waves",
     "  status         ok, or a note: relabeled after a confirmed sample swap, identity flag,",
     "                 duplicate aliquot, no cell-type proportions",

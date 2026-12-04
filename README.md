@@ -195,7 +195,8 @@ a collaborator's request.
   lab-ID file's directory).
 - `scripts/extract/subset_extract.R` - for the arrays in a sample index such as
   `blood_index.csv`, writes the stage-5 clocks, a clock-vs-age sanity table, and optionally
-  the stage-1 betas at a list of CpGs (with each CpG's coverage status).
+  the stage-1 betas at a list of CpGs (with each CpG's coverage status). The package
+  identifies people by `random_id` only: the index's lab ID and `nidaid` are not copied.
   `scripts/extract/morandini_cpg_lists.R` turns the supplement of Morandini et al. (2025) into
   CpG lists. `Rscript scripts/extract/subset_extract.R --index <file> [--out <dir>] [--cpgs <file>]`
   (default out dir: `chris_cpg`).

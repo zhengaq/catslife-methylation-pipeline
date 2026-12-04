@@ -36,17 +36,17 @@ outputs are.
    ```
    Every output file goes to `chris_cpg/` under the directory you run from, and the same files
    are zipped to `chris_cpg.zip` beside it; `--out <dir>` names another directory. The sample
-   index stays in `request/`: it carries `nidaid` and is not sent.
+   index stays in `request/`: it carries `nidaid` and the lab IDs and is not sent.
    The clocks-only run takes seconds. `--cpgs` loads the stage-1 beta file
    (`dasen_betas.RDat`), which needs as much memory as stage 5; run it where stage 5 runs.
 
 3. **Check before sending** (see "Reading the output" below), then move the zip to the
-   collaborator's directory. It identifies people by `random_id` only; it has no `nidaid`, `aid`
-   or family id, and its `README.txt` explains every file to the recipient.
+   collaborator's directory. It identifies people by `random_id` only; it has no lab ID, `nidaid`,
+   `aid` or family id, and its `README.txt` explains every file to the recipient.
 
-Any sample index with the columns `random_id`, `lab ID`, `wave`, `Sample_Group`, `requested`,
+Any sample index with the columns `random_id`, `wave`, `Sample_Group`, `requested`,
 `wave_coverage` and `status` works, so a request that does not start from Buffy Coat lab IDs
-only needs its own way to build that table.
+only needs its own way to build that table. Other columns of the index are not copied.
 
 A CpG list is any CSV with a `CpG` column of probe ids (`cg########`). Its other columns are
 not copied into the output: a list built from a paper's supplement carries that paper's
@@ -57,7 +57,7 @@ source on the CpG id.
 
 | File | Rows | Content |
 |---|---|---|
-| `samples.csv` | array | The index rows that have an array; with `--cpgs`, `in_beta_matrix` |
+| `samples.csv` | array | The index rows that have an array, without lab ID and `nidaid`; with `--cpgs`, `in_beta_matrix` |
 | `clocks.csv` | array | `Age`, `Sex`, `Identity_flag`, `clock_excluded` and the 15 stage-5 clocks with their acceleration |
 | `clocks_adjusted.csv` | array | The same clocks from stage 5's pass on cell- and plate-adjusted betas |
 | `clock_sanity.csv` | clock | What each clock measures, its correlation with age, and for clocks in years the mean of clock minus age |

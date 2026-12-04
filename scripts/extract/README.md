@@ -40,8 +40,12 @@ outputs are.
    The clocks-only run takes seconds. `--cpgs` loads the stage-1 beta file
    (`dasen_betas.RDat`), which needs as much memory as stage 5; run it where stage 5 runs.
 
-3. **Check before sending** (see "Reading the output" below), then move the zip to the
-   collaborator's directory. It identifies people by `random_id` only; it has no lab ID, `nidaid`,
+3. **Check before sending.** The run ends by printing its check report, also saved as
+   `chris_cpg.check.txt` beside the zip: every file is read back and compared with its source,
+   and a failed check stops the run before the zip is written. The report holds counts only, no
+   ids, so it can be pasted outside the lab. Read its counts (see "Reading the output" below),
+   then move the zip to the collaborator's directory and confirm the copy with `md5sum` against
+   the report's `zip:` line. It identifies people by `random_id` only; it has no lab ID, `nidaid`,
    `aid` or family id, and its `README.txt` explains every file to the recipient.
 
 Any sample index with the columns `random_id`, `wave`, `Sample_Group`, `requested`,
@@ -79,6 +83,12 @@ over the whole cohort; they are not recomputed within the subset.
   `removed by the stage-1 SNP-locus filter`; `removed by the stage-1 detection-p filter`; `on the
   array but not in the beta matrix` (for example a probe `mapToGenome` could not place; worth a
   look if it covers more than a few CpGs).
+- **`chris_cpg.check.txt`** (not in the package). `PASS` lines: no file has a lab ID, `nidaid`,
+  `aid` or family id column; samples, clocks and betas read back equal their sources; the zip
+  holds each file at full size. Below them, counts to compare with what the request should
+  give: arrays and people, people by number of arrays, wave, status notes, arrays with no clock
+  value and why, arrays without betas and how many of them stage 1's failed-sample file lists
+  (`LOOK` marks one missing for another reason), and the clock table.
 - **`clock_sanity.csv`.** In adult blood, the age clocks (Hannum, Horvath, Horvath2, ZhangQ,
   PhenoAge, PCGrimAge) usually correlate with age at r = 0.6 to 0.9; compare with the same clocks
   over the whole cohort. `LuA_mAge` is telomere length and falls with age; `ZhangY_mAge` is a mortality risk score;

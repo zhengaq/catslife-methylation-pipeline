@@ -18,7 +18,9 @@
 ### Reads the stage-5 clock tables (mAge_clocks.csv, and mAge_clocks_adjusted.csv if present)
 ### from DERIVED_DIR; with --cpgs also the stage-1 betas F_DASENB, which needs about as much
 ### memory as stage 5. Writes samples.csv, clocks.csv, clocks_adjusted.csv, clock_sanity.csv,
-### README.txt, and with --cpgs cpg_betas.csv and cpg_coverage.csv.
+### README.txt, and with --cpgs cpg_betas.csv and cpg_coverage.csv. Beside the package it
+### writes <out>.check.txt: the files read back and compared with their sources, and the run's
+### counts, with no ids in it.
 source("config.R")
 suppressMessages({ library(optparse); library(data.table) })
 
@@ -29,6 +31,7 @@ if (is.null(opt$index))
 CLOCKS_FILE     <- file.path(DERIVED_DIR, "mAge_clocks.csv")
 CLOCKS_ADJ_FILE <- file.path(DERIVED_DIR, "mAge_clocks_adjusted.csv")
 DETP_FAILED     <- file.path(INTERMEDIATE_DIR, "methylation_data_detP.failedprobe.txt")
+SAMP_FAILED     <- file.path(INTERMEDIATE_DIR, "methylation_data_detP.failedsamp.txt")
 need_betas <- !is.null(opt$cpgs)
 for (f in c(opt$index, CLOCKS_FILE, opt$cpgs, if (need_betas) F_DASENB))
     if (!file.exists(f)) stop("subset_extract: missing ", f)
@@ -44,6 +47,7 @@ out <- function(x, name) {
 
 ## Samples ----
 KEYS <- c("random_id", "wave", "Sample_Group", "requested", "wave_coverage", "status")
+STATUS_NOTES <- c("relabeled", "identity flag", "duplicate aliquot", "no cell-type proportions")   # blood_index.R's
 ix <- fread(opt$index, colClasses = "character", na.strings = "")
 if (!all(KEYS %in% names(ix))) stop("subset_extract: --index needs columns ", paste(KEYS, collapse = ", "))
 samples <- ix[!is.na(Sample_Group), ..KEYS]
@@ -140,6 +144,58 @@ sanity <- rbindlist(lapply(clock_cols, function(cl) {
 out(sanity, "clock_sanity.csv")
 print(sanity)
 
+## Checks ----
+## Each written file is read back and compared with its source, so a short write (a full disk)
+## or an id column that should not leave the lab stops the run before the zip exists. The
+## report holds counts only, no ids, so it can be shown outside the lab.
+chk <- character(0)
+check <- function(ok, what) chk <<- c(chk, paste(if (isTRUE(ok)) "PASS" else "FAIL", what))
+tab <- function(x) { t <- table(x); paste(sprintf("%s %d", names(t), as.integer(t)), collapse = "; ") }
+back <- function(name) fread(file.path(opt$out, name), colClasses = list(character = c("random_id", "Sample_Group")))
+heads <- unlist(lapply(file.path(opt$out, written), function(f) names(fread(f, nrows = 0))))
+check(!any(tolower(heads) %in% c("lab id", "nidaid", "aid", "pfamid")),
+      "no file has a lab ID, nidaid, aid or family id column")
+same_rows <- function(x) identical(x$Sample_Group, samples$Sample_Group) && identical(x$random_id, samples$random_id)
+num <- function(x) as.numeric(as.matrix(x[, ..clock_cols]))   # a clock column that is all NA reads back as logical
+same_clocks <- function(x, src) same_rows(x) && isTRUE(all.equal(num(x), num(src)))
+check(same_rows(back("samples.csv")), "samples.csv read back lists the index arrays and people, in order")
+check(same_clocks(back("clocks.csv"), clocks), "clocks.csv read back has the same arrays, people and clock values as the stage-5 table")
+if (!is.null(clocks_adj))
+    check(same_clocks(back("clocks_adjusted.csv"), clocks_adj), "clocks_adjusted.csv read back likewise")
+no_clock <- rowSums(!is.na(clocks[, ..clock_cols])) == 0
+no_beta  <- if (need_betas) !samples$in_beta_matrix else rep(NA, nrow(samples))
+info <- c(sprintf("index: %d rows, %d with an array", nrow(ix), nrow(samples)),
+          sprintf("arrays %d; people %d; people by number of arrays: %s", nrow(samples), uniqueN(samples$random_id),
+                  tab(table(samples$random_id))),
+          paste("wave:", tab(samples$wave)), paste("requested:", tab(samples$requested)),
+          paste("wave_coverage:", tab(samples$wave_coverage)),
+          paste("status notes:", paste(sprintf("%s %d", c("ok", STATUS_NOTES, "other"), c(
+              sum(samples$status == "ok"), vapply(STATUS_NOTES, function(k) sum(grepl(k, samples$status, fixed = TRUE)), 0L),
+              sum(samples$status != "ok" & !grepl(paste(STATUS_NOTES, collapse = "|"), samples$status)))), collapse = "; ")),
+          sprintf("arrays with no clock value: %d (clock_excluded %d; no betas %s)", sum(no_clock),
+                  sum(no_clock & clocks$clock_excluded %in% TRUE), if (need_betas) sum(no_clock & no_beta) else "not checked"))
+if (need_betas) {
+    bt <- fread(file.path(opt$out, "cpg_betas.csv")); m <- as.matrix(bt[, -1]); src <- b[hit, , drop = FALSE]
+    shape <- identical(as.character(bt$CpG), hit) && identical(colnames(m), colnames(b))
+    check(shape && identical(colnames(m), samples[(in_beta_matrix), Sample_Group]),
+          "cpg_betas.csv has one row per extracted CpG and one column per index array with betas")
+    check(shape && all(is.na(m) == is.na(src)) && max(abs(m - src), 0, na.rm = TRUE) < 1e-9,
+          "cpg_betas.csv read back equals the stage-1 betas")
+    check(nrow(cov) == nrow(req) && sum(cov$status == "extracted") == nrow(bt), "cpg_coverage.csv has every requested CpG once")
+    gone <- samples[!(in_beta_matrix), Sample_Group]
+    failed <- if (file.exists(SAMP_FAILED)) readLines(SAMP_FAILED) else character(0)
+    listed <- sum(vapply(gone, function(a) any(grepl(a, failed, fixed = TRUE)), NA))
+    info <- c(info, sprintf("betas: %d CpGs x %d arrays; range %.4f to %.4f; %d missing values", nrow(m), ncol(m),
+                            min(m, na.rm = TRUE), max(m, na.rm = TRUE), sum(is.na(m))),
+              paste("CpG status:", cov[, .N, by = status][, paste(sprintf("%s %d", status, N), collapse = "; ")]),
+              sprintf("arrays without betas: %d, of which %d listed in stage 1's failed-sample file%s", length(gone), listed,
+                      if (listed < length(gone)) "  <- LOOK: an array is missing for another reason" else ""))
+    rm(bt, m, src)
+}
+info <- c(info, "clock, n, r with age, mean of clock minus age:",
+          sanity[, sprintf("  %-26s %4d %7.3f %8s", clock, n, r_with_age,
+                           ifelse(is.na(mean_clock_minus_age), "", format(mean_clock_minus_age, nsmall = 2)))])
+
 ## README and zip ----
 readme <- c(
     "CATSLife DNA methylation extract (Illumina EPIC array)",
@@ -185,11 +241,23 @@ readme <- c(
     "",
     "Empty cells are missing values.")
 writeLines(readme, file.path(opt$out, "README.txt")); written <- c(written, "README.txt")
-zipfile <- paste0(normalizePath(opt$out), ".zip")
-unlink(zipfile)
-status <- local({
-    owd <- setwd(dirname(normalizePath(opt$out))); on.exit(setwd(owd))
-    utils::zip(zipfile, file.path(basename(opt$out), written), flags = "-9Xq")
-})
-if (status != 0 || !file.exists(zipfile)) stop("subset_extract: writing ", zipfile, " failed (zip exit status ", status, ")")
-cat("subset_extract: done;", length(written), "files in", opt$out, "and in", zipfile, "\n")
+zipfile <- paste0(normalizePath(opt$out), ".zip"); checkfile <- paste0(normalizePath(opt$out), ".check.txt")
+unlink(zipfile)   # a failed run leaves no zip of an earlier one behind
+failed_checks <- any(startsWith(chk, "FAIL"))
+if (!failed_checks) {
+    status <- local({
+        owd <- setwd(dirname(normalizePath(opt$out))); on.exit(setwd(owd))
+        utils::zip(zipfile, file.path(basename(opt$out), written), flags = "-9Xq")
+    })
+    if (status != 0 || !file.exists(zipfile)) stop("subset_extract: writing ", zipfile, " failed (zip exit status ", status, ")")
+    zipped <- utils::unzip(zipfile, list = TRUE)
+    check(setequal(zipped$Name, file.path(basename(opt$out), written)) &&
+              all(zipped$Length == file.size(file.path(opt$out, basename(zipped$Name)))),
+          "the zip holds this run's files, each at its full size")
+    info <- c(info, sprintf("zip: %d files, %.1f MB, md5 %s", nrow(zipped), file.size(zipfile) / 1e6, tools::md5sum(zipfile)))
+    if (any(startsWith(chk, "FAIL"))) { unlink(zipfile); failed_checks <- TRUE }
+}
+report <- c(paste("subset_extract check,", format(Sys.time(), "%Y-%m-%d %H:%M"), "- counts only, no ids"), "", chk, "", info)
+writeLines(report, checkfile); cat(report, sep = "\n")
+if (failed_checks) stop("subset_extract: a check failed (see ", checkfile, "); no zip was written")
+cat("subset_extract: done;", length(written), "files in", opt$out, "and in", zipfile, "; checks in", checkfile, "\n")

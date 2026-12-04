@@ -41,5 +41,6 @@ renv/staging/
 # Collaborator extract output (participant-derived)
 /chris_cpg/
 /chris_cpg.zip
+/chris_cpg.check.txt
 /request/
 /morandini/

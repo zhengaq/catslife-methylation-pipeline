@@ -36,7 +36,7 @@ outputs are.
    ```
    Every output file goes to `chris_cpg/` under the directory you run from, and the same files
    are zipped to `chris_cpg.zip` beside it; `--out <dir>` names another directory. The sample
-   index stays in `request/`: it carries `nidaid` and the lab IDs and is not sent.
+   index stays in `request/`: it carries `nidaid` and is not sent.
    The clocks-only run takes seconds. `--cpgs` loads the stage-1 beta file
    (`dasen_betas.RDat`), which needs as much memory as stage 5; run it where stage 5 runs.
 
@@ -45,10 +45,11 @@ outputs are.
    and a failed check stops the run before the zip is written. The report holds counts only, no
    ids, so it can be pasted outside the lab. Read its counts (see "Reading the output" below),
    then move the zip to the collaborator's directory and confirm the copy with `md5sum` against
-   the report's `zip:` line. It identifies people by `random_id` only; it has no lab ID, `nidaid`,
-   `aid` or family id, and its `README.txt` explains every file to the recipient.
+   the report's `zip:` line. It identifies a sample by its lab ID (the requester's own key) and
+   a person by `random_id`; it has no `nidaid`, `aid` or family id, and its `README.txt` explains
+   every file to the recipient.
 
-Any sample index with the columns `random_id`, `wave`, `Sample_Group`, `requested`,
+Any sample index with the columns `random_id`, `lab ID`, `wave`, `Sample_Group`, `requested`,
 `wave_coverage` and `status` works, so a request that does not start from Buffy Coat lab IDs
 only needs its own way to build that table. Other columns of the index are not copied.
 
@@ -61,7 +62,7 @@ source on the CpG id.
 
 | File | Rows | Content |
 |---|---|---|
-| `samples.csv` | array | The index rows that have an array, without lab ID and `nidaid`; with `--cpgs`, `in_beta_matrix` |
+| `samples.csv` | array | The index rows that have an array, without `nidaid`; with `--cpgs`, `in_beta_matrix` |
 | `clocks.csv` | array | `Age`, `Sex`, `Identity_flag`, `clock_excluded` and the 15 stage-5 clocks with their acceleration |
 | `clocks_adjusted.csv` | array | The same clocks from stage 5's pass on cell- and plate-adjusted betas |
 | `clock_sanity.csv` | clock | What each clock measures, its correlation with age, and for clocks in years the mean of clock minus age |
@@ -83,8 +84,8 @@ over the whole cohort; they are not recomputed within the subset.
   `removed by the stage-1 SNP-locus filter`; `removed by the stage-1 detection-p filter`; `on the
   array but not in the beta matrix` (for example a probe `mapToGenome` could not place; worth a
   look if it covers more than a few CpGs).
-- **`chris_cpg.check.txt`** (not in the package). `PASS` lines: no file has a lab ID, `nidaid`,
-  `aid` or family id column; samples, clocks and betas read back equal their sources; the zip
+- **`chris_cpg.check.txt`** (not in the package). `PASS` lines: no file has a `nidaid`, `aid` or
+  family id column; samples, clocks and betas read back equal their sources; the zip
   holds each file at full size. Below them, counts to compare with what the request should
   give: arrays and people, people by number of arrays, wave, status notes, arrays with no clock
   value and why, arrays without betas and how many of them stage 1's failed-sample file lists

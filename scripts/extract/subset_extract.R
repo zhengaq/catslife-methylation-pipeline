@@ -6,10 +6,10 @@
 ### Usage:
 ###   Rscript scripts/extract/subset_extract.R --index <file> [--out <dir>] [--cpgs <file>]
 ###
-###   --index         a sample index with columns random_id, wave, Sample_Group, requested,
-###                   wave_coverage, status (blood_index.R writes one); every row with a
-###                   Sample_Group is extracted. Only these columns are copied, so the index's
-###                   lab ID and nidaid stay out of the package
+###   --index         a sample index with columns random_id, lab ID, wave, Sample_Group,
+###                   requested, wave_coverage, status (blood_index.R writes one); every row
+###                   with a Sample_Group is extracted. Only these columns are copied, so the
+###                   index's nidaid stays out of the package
 ###   --out           directory for every output file (default: chris_cpg); the same files
 ###                   are also zipped to <out>.zip beside it, the one file to hand over
 ###   --cpgs          CSV with a CpG column of probe ids; its other columns are not copied,
@@ -46,7 +46,7 @@ out <- function(x, name) {
 }
 
 ## Samples ----
-KEYS <- c("random_id", "wave", "Sample_Group", "requested", "wave_coverage", "status")
+KEYS <- c("random_id", "lab ID", "wave", "Sample_Group", "requested", "wave_coverage", "status")
 STATUS_NOTES <- c("relabeled", "identity flag", "duplicate aliquot", "no cell-type proportions")   # blood_index.R's
 ix <- fread(opt$index, colClasses = "character", na.strings = "")
 if (!all(KEYS %in% names(ix))) stop("subset_extract: --index needs columns ", paste(KEYS, collapse = ", "))
@@ -68,7 +68,7 @@ subset_clocks <- function(path) {
     if (any(bad <- !(cl$random_id[m] == samples$random_id) %in% TRUE))   # a missing id is a disagreement
         stop("subset_extract: ", path, " gives a different random_id for ",
              paste(samples$Sample_Group[bad], collapse = ", "), "; rebuild it or the index from the same swaps file")
-    cbind(samples[, .(random_id, wave, Sample_Group)],
+    cbind(samples[, .(random_id, `lab ID`, wave, Sample_Group)],
           cl[m, c("Age", "Sex", "Identity_flag", "clock_excluded", setdiff(names(cl), CLOCK_META)), with = FALSE])
 }
 clocks <- subset_clocks(CLOCKS_FILE)
@@ -153,8 +153,7 @@ check <- function(ok, what) chk <<- c(chk, paste(if (isTRUE(ok)) "PASS" else "FA
 tab <- function(x) { t <- table(x); paste(sprintf("%s %d", names(t), as.integer(t)), collapse = "; ") }
 back <- function(name) fread(file.path(opt$out, name), colClasses = list(character = c("random_id", "Sample_Group")))
 heads <- unlist(lapply(file.path(opt$out, written), function(f) names(fread(f, nrows = 0))))
-check(!any(tolower(heads) %in% c("lab id", "nidaid", "aid", "pfamid")),
-      "no file has a lab ID, nidaid, aid or family id column")
+check(!any(tolower(heads) %in% c("nidaid", "aid", "pfamid")), "no file has a nidaid, aid or family id column")
 same_rows <- function(x) identical(x$Sample_Group, samples$Sample_Group) && identical(x$random_id, samples$random_id)
 num <- function(x) as.numeric(as.matrix(x[, ..clock_cols]))   # a clock column that is all NA reads back as logical
 same_clocks <- function(x, src) same_rows(x) && isTRUE(all.equal(num(x), num(src)))
@@ -201,16 +200,17 @@ readme <- c(
     "CATSLife DNA methylation extract (Illumina EPIC array)",
     paste0("Written ", Sys.Date(), " by scripts/extract/subset_extract.R of the CATSLife methylation pipeline."),
     "",
-    sprintf("Samples: %d arrays from %d people. People are identified by random_id only.",
+    sprintf("Samples: %d arrays from %d people. A sample is identified by its lab ID, a person by random_id.",
             nrow(samples), uniqueN(samples$random_id)),
     "An array is one sample on the methylation chip; its id (Sample_Group) is the join key across files.",
     "",
     "FILES",
     "samples.csv - one row per array.",
-    "  random_id      de-identified person id",
+    "  random_id      de-identified person id, the same in both waves",
+    "  lab ID         the lab's number for the sample, as on the request; one per person and wave",
     "  wave           CATSLife1 or CATSLife2",
     "  Sample_Group   array id (chip barcode and position)",
-    "  requested      TRUE if the sample was on the request; FALSE if it is the same person's other wave",
+    "  requested      TRUE if the lab ID was on the request; FALSE if it is the same person's other wave",
     "  wave_coverage  whether the person has samples in both waves",
     "  status         ok, or a note: relabeled after a confirmed sample swap, identity flag,",
     "                 duplicate aliquot, no cell-type proportions",

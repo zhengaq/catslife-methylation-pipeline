@@ -196,7 +196,7 @@ a collaborator's request.
 - `scripts/extract/subset_extract.R` - for the arrays in a sample index such as
   `blood_index.csv`, writes the stage-5 clocks, a clock-vs-age sanity table, and optionally
   the stage-1 betas at a list of CpGs (with each CpG's coverage status). The package
-  identifies people by `random_id` only: the index's lab ID and `nidaid` are not copied.
+  identifies a sample by its lab ID and a person by `random_id`: the index's `nidaid` is not copied.
   Before zipping, the script reads each file back and compares it with its source, and writes
   the result with the run's counts (no ids) to `<out>.check.txt` beside the zip.
   `scripts/extract/morandini_cpg_lists.R` turns the supplement of Morandini et al. (2025) into
